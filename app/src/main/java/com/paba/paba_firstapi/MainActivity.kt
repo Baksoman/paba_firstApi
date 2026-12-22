@@ -13,6 +13,8 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.paba.paba_firstapi.databinding.ActivityMainBinding
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 class MainActivity : AppCompatActivity() {
@@ -86,6 +88,22 @@ class MainActivity : AppCompatActivity() {
                 loginWithUniqueCheck(inputName, prefs)
             } else {
                 logoutUser(prefs)
+            }
+        }
+
+        lifecycleScope.launch {
+            while (isActive) {
+                loadMessages()
+                delay(3000)
+            }
+        }
+
+        binding.btnSend.setOnClickListener {
+            val text: String = binding.etMessage.text.toString().trim()
+            val selectedColorHex: String = colorOptions[binding.spinnerColor.selectedItemPosition].second
+            if (savedUsername.isNotEmpty() && text.isNotEmpty()) {
+                binding.etMessage.text.clear()
+                sendNewMessage(sender = savedUsername, message = text, colorHex = selectedColorHex)
             }
         }
     }
@@ -167,6 +185,41 @@ class MainActivity : AppCompatActivity() {
             binding.btnAuth.text = "Mulai"
             binding.etMessage.isEnabled = false
             binding.btnSend.isEnabled = false
+        }
+    }
+
+    private suspend fun loadMessages() {
+        try {
+            val messages: List<ChatMessage> = ChatClient.service.getMessages()
+            if (messages != currentMessages) {
+                val isNewMessageAdded: Boolean = messages.size > currentMessages.size
+                currentMessages = messages
+                chatAdapter.updateData(newMessages = currentMessages, user = savedUsername)
+                if (isNewMessageAdded && currentMessages.isNotEmpty()) {
+                    binding.rvChat.scrollToPosition(currentMessages.size - 1)
+                }
+            }
+        } catch (e: Exception) {
+        }
+    }
+
+    private fun sendNewMessage(sender: String, message: String, colorHex: String) {
+        lifecycleScope.launch {
+            try {
+                val newChat = ChatMessage(
+                    sender = sender,
+                    message = message,
+                    color = colorHex
+                )
+                ChatClient.service.sendMessage(chatMessage = newChat)
+                loadMessages()
+            } catch (e: Exception) {
+                Toast.makeText(
+                    this@MainActivity,
+                    "Gagal mengirim pesan",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
         }
     }
 }
